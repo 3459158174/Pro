@@ -30,16 +30,13 @@ APP="$WORK/ProCraftLite.xcarchive/Products/Applications/ProCraftLite.app"
 [ -d "$APP" ] || { echo "error: the archive has no ProCraftLite.app" >&2; exit 1; }
 mkdir -p "$WORK/ipa/Payload"
 ditto "$APP" "$WORK/ipa/Payload/ProCraftLite.app"
-# iOS 12.2+ has the Swift 5 runtime in /usr/lib/swift (the binary is linked with an rpath there),
-# so the embedded copies are redundant: dropping them leaves no nested code to re-sign.
+# iOS 12.5's built-in Swift runtime is Swift 5.0; the binary is built by Xcode 16 (Swift 6) and
+# needs the newer runtime, so Frameworks/libswift*.dylib must stay inside the app.
 PAYLOAD_APP="$WORK/ipa/Payload/ProCraftLite.app"
-if [ -d "$PAYLOAD_APP/Frameworks" ]; then
-  rm -f "$PAYLOAD_APP"/Frameworks/libswift*.dylib
-  rmdir "$PAYLOAD_APP/Frameworks" 2>/dev/null || true
-fi
-# Re-signing tools replace an existing signature in place; hand them an ad-hoc one so old zsign
-# builds do not have to realloc the Mach-O header ("Can't find CodeSignature segment").
-codesign --force --sign - "$PAYLOAD_APP"
+[ -d "$PAYLOAD_APP/Frameworks" ] || { echo "error: no embedded Swift runtime in $PAYLOAD_APP" >&2; exit 1; }
+# Re-signing tools replace an existing signature in place; hand every Mach-O an ad-hoc one so old
+# zsign builds do not have to realloc the Mach-O header ("Can't find CodeSignature segment").
+codesign --force --deep --sign - "$PAYLOAD_APP"
 rm -f "$IPA"
 (cd "$WORK/ipa" && zip -qry "$IPA" Payload)
 echo "wrote $IPA"

@@ -13,8 +13,8 @@ options:
   createIntermediateGroups: true
 settings:
   base:
-    MARKETING_VERSION: "0.1.4"
-    CURRENT_PROJECT_VERSION: "5"
+    MARKETING_VERSION: "0.1.5"
+    CURRENT_PROJECT_VERSION: "6"
 targets:
   ProCraftLite:
     type: application
@@ -65,7 +65,8 @@ targets:
         CODE_SIGN_STYLE: Automatic
         # iOS 12.2+ ships the Swift 5 runtime; not embedding it drops 13 nested dylibs from the
         # bundle, which shrinks the IPA and keeps self-signing tools from tripping over Frameworks.
-        ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES: NO
+        # Xcode 16 ships a newer Swift runtime than iOS 12.5 has in /usr/lib/swift, so carry our own.
+    ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES: YES
         # the build script writes outside what Xcode's sandbox for scripts allows (cargo's folders)
         ENABLE_USER_SCRIPT_SANDBOXING: NO
         SWIFT_INCLUDE_PATHS: $(PROJECT_DIR)/Generated/include
