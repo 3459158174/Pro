@@ -48,3 +48,60 @@ jobs:
           name: ios12-minitest-unsigned
           path: dist/minitest-unsigned.ipa
           if-no-files-found: error
+
+  applesign:
+    name: Minitest (Apple codesign)
+    needs: ipa
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ios12-minitest-unsigned
+          path: in
+
+      - name: Sign with macOS codesign and the real certificate
+        env:
+          P12_B64: ${{ secrets.P12_B64 }}
+          P12_PASSWORD: ${{ secrets.P12_PASSWORD }}
+          PROFILE_B64: ${{ secrets.PROFILE_B64 }}
+        run: |
+          set -euo pipefail
+          echo "$P12_B64" | base64 -D -o "$RUNNER_TEMP/cert.p12"
+          echo "$PROFILE_B64" | base64 -D -o "$RUNNER_TEMP/prof.mobileprovision"
+          KC="$RUNNER_TEMP/sign.keychain-db"
+          security create-keychain -p kcpass "$KC"
+          security set-keychain-settings -lut 3600 "$KC"
+          security unlock-keychain -p kcpass "$KC"
+          security import "$RUNNER_TEMP/cert.p12" -k "$KC" -P "$P12_PASSWORD" -A -T /usr/bin/codesign -T /usr/bin/security
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k kcpass "$KC" >/dev/null
+          security find-identity -v -p codesigning "$KC"
+
+          rm -rf work && mkdir work && cd work
+          unzip -q ../in/minitest-unsigned.ipa
+          APP=Payload/ProCraftLite.app
+          rm -rf "$APP/_CodeSignature"
+          cp "$RUNNER_TEMP/prof.mobileprovision" "$APP/embedded.mobileprovision"
+
+          python3 - "$RUNNER_TEMP/prof.mobileprovision" ent.plist <<'PY'
+          import plistlib, re, sys
+          b = open(sys.argv[1], 'rb').read()
+          p = plistlib.loads(re.search(rb'<\?xml.*?</plist>', b, re.S).group(0))
+          plistlib.dump(p['Entitlements'], open(sys.argv[2], 'wb'))
+          PY
+
+          ID=$(security find-identity -v -p codesigning "$KC" | sed -n 's/.*"\(.*\)"/\1/p' | head -1)
+          echo "signing as: $ID"
+          codesign --force --keychain "$KC" --sign "$ID" --entitlements ent.plist --timestamp=none "$APP"
+          codesign -dv --verbose=4 "$APP" 2>&1 | head -20
+          codesign --verify --deep --strict --verbose=2 "$APP"
+
+          zip -qry ../minitest-applesigned.ipa Payload
+          cd ..
+          ls -l minitest-applesigned.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios12-minitest-applesigned
+          path: minitest-applesigned.ipa
+          if-no-files-found: error
