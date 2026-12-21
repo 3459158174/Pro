@@ -1,0 +1,17 @@
+/target/
+/dist/
+**/*.rs.bk
+
+# JVM crash reports
+hs_err_pid*.log
+replay_pid*.log
+
+# the iPad app's generated files: the core and its bindings (ios/build-rust.sh), the Xcode project
+# (XcodeGen)
+/ios/Generated/
+/ios/ProCraft.xcodeproj/
+# the iOS 12 interface's generated files, same as the iPad app's
+/ios12-lite/Generated/
+/ios12-lite/ProCraftLite.xcodeproj/
+# Python bytecode from the tools
+__pycache__/

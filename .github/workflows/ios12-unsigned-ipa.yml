@@ -1,0 +1,86 @@
+# Builds ProCraft Lite into an unsigned .ipa on GitHub's macOS runners, for an iPad that stops at
+# iOS 12 — no Mac of your own needed. Download the artifact, then install it with Sideloadly or
+# AltStore (they sign it with your Apple ID; a free one lasts 7 days).
+#
+# Xcode 16 or older: Xcode 26 refuses deployment targets below iOS 15.
+name: iOS 12 unsigned ipa
+
+on:
+  workflow_dispatch:
+    inputs:
+      slim:
+        description: "Replace heavy brush textures with placeholders (small test IPA)"
+        type: boolean
+        required: false
+        default: false
+  push:
+    paths:
+      - "ios12-lite/**"
+      - "crates/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - ".github/workflows/ios12-unsigned-ipa.yml"
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  RUST_VERSION: "1.99.0"
+
+jobs:
+  ipa:
+    name: ProCraft Lite (unsigned IPA)
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      # Xcode 26 refuses deployment targets below iOS 15: take the newest Xcode on the image whose
+      # major version is 16 or less.
+      - name: Pick an Xcode that still builds iOS 12
+        run: |
+          ls -d /Applications/Xcode*.app || true
+          best=""
+          best_v=""
+          for app in /Applications/Xcode*.app; do
+            [ -d "$app" ] || continue
+            v=$(defaults read "$app/Contents/Info" CFBundleShortVersionString 2>/dev/null || echo "")
+            major=${v%%.*}
+            case "$major" in ''|*[!0-9]*) continue ;; esac
+            [ "$major" -le 16 ] || continue
+            if [ -z "$best_v" ] || [ "$v" \> "$best_v" ]; then best="$app"; best_v="$v"; fi
+          done
+          if [ -z "$best" ]; then
+            echo "no Xcode 16 or older on this image; the iOS 12 target cannot be built here" >&2
+            exit 1
+          fi
+          echo "using $best ($best_v)"
+          sudo xcode-select -s "$best"
+          xcodebuild -version
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+          targets: aarch64-apple-ios
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ios12-lite
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Slim assets for a test build
+        if: ${{ inputs.slim }}
+        run: bash ios12-lite/slim-assets.sh
+
+      - name: Build the IPA
+        run: bash ios12-lite/build-ipa.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: procraft-lite-ios12-unsigned
+          path: dist/*.ipa
+          if-no-files-found: error

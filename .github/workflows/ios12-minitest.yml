@@ -1,0 +1,50 @@
+# Builds the tiny Objective-C "Minitest" app for iOS 12 (unsigned IPA). Same bundle id and the
+# same local signing flow as ProCraft Lite; used to isolate signing/profile/OTA from the app code.
+name: iOS 12 minitest unsigned ipa
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "ios12-minitest/**"
+      - ".github/workflows/ios12-minitest.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  ipa:
+    name: Minitest (unsigned IPA)
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pick an Xcode that still builds iOS 12
+        run: |
+          best=""
+          best_v=""
+          for app in /Applications/Xcode*.app; do
+            [ -d "$app" ] || continue
+            v=$(defaults read "$app/Contents/Info" CFBundleShortVersionString 2>/dev/null || echo "")
+            major=${v%%.*}
+            case "$major" in ''|*[!0-9]*) continue ;; esac
+            [ "$major" -le 16 ] || continue
+            if [ -z "$best_v" ] || [ "$v" \> "$best_v" ]; then best="$app"; best_v="$v"; fi
+          done
+          if [ -z "$best" ]; then
+            echo "no Xcode 16 or older on this image" >&2
+            exit 1
+          fi
+          echo "using $best ($best_v)"
+          sudo xcode-select -s "$best"
+          xcodebuild -version
+
+      - name: Build the IPA
+        run: bash ios12-minitest/build-ipa.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios12-minitest-unsigned
+          path: dist/minitest-unsigned.ipa
+          if-no-files-found: error

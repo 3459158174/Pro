@@ -1,0 +1,79 @@
+# ProCraft Lite: the same Rust engine and GPU renderer as ProCraft, with a UIKit interface of its
+# own, for iPads that stop at iOS 12 (the app it is cut from needs iOS 17: SwiftUI and Observation).
+#
+#   cd ios12-lite && ../ios12-lite/build-rust.sh && xcodegen generate && open ProCraftLite.xcodeproj
+#
+# No SwiftUI, no Observation, no async/await: UIKit, Core Animation and Metal only, all of which
+# iOS 12 has. Build it with Xcode 16 or older: Xcode 26 refuses deployment targets below iOS 15.
+name: ProCraftLite
+options:
+  bundleIdPrefix: io.github.artcraftandroid
+  deploymentTarget:
+    iOS: "12.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    MARKETING_VERSION: "0.1.4"
+    CURRENT_PROJECT_VERSION: "5"
+targets:
+  ProCraftLite:
+    type: application
+    platform: iOS
+    sources:
+      - path: ProCraftLite
+      # the bindings build-rust.sh writes (not kept in git, nor is the project)
+      - path: Generated/ProCraftCore.swift
+        optional: true
+    preBuildScripts:
+      - name: The core and its bindings (Rust)
+        script: bash "$PROJECT_DIR/build-rust.sh"
+        basedOnDependencyAnalysis: false
+    info:
+      path: Generated/Info.plist
+      properties:
+        CFBundleDisplayName: ProCraft Lite
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSRequiresIPhoneOS: true
+        # iOS 12 uses the storyboard; iOS 14+ would use UILaunchScreen, which iOS 12 ignores
+        UILaunchStoryboardName: LaunchScreen
+        UIRequiresFullScreen: true
+        # iOS 12 reads loose PNG icons listed here; no asset catalog needed
+        CFBundleIcons~ipad:
+          CFBundlePrimaryIcon:
+            CFBundleIconFiles:
+              - Icon-76
+              - Icon-76@2x
+              - Icon-40
+              - Icon-40@2x
+              - Icon-29
+              - Icon-29@2x
+              - Icon-20
+              - Icon-20@2x
+              - Icon-83.5@2x
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.artcraftandroid.procraftlite
+        PRODUCT_NAME: ProCraftLite
+        TARGETED_DEVICE_FAMILY: "2"
+        SWIFT_VERSION: "5.0"
+        CODE_SIGN_STYLE: Automatic
+        # iOS 12.2+ ships the Swift 5 runtime; not embedding it drops 13 nested dylibs from the
+        # bundle, which shrinks the IPA and keeps self-signing tools from tripping over Frameworks.
+        ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES: NO
+        # the build script writes outside what Xcode's sandbox for scripts allows (cargo's folders)
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+        SWIFT_INCLUDE_PATHS: $(PROJECT_DIR)/Generated/include
+        LIBRARY_SEARCH_PATHS: $(PROJECT_DIR)/Generated/lib/$(PLATFORM_NAME)
+        OTHER_LDFLAGS:
+          - -lprocraft_core
+          - -liconv
+          - -framework
+          - Metal
+          - -framework
+          - QuartzCore
