@@ -73,6 +73,8 @@ jobs:
           security create-keychain -p kcpass "$KC"
           security set-keychain-settings -lut 3600 "$KC"
           security unlock-keychain -p kcpass "$KC"
+          security list-keychains -d user -s "$KC"
+          security default-keychain -s "$KC"
           security import "$RUNNER_TEMP/cert.p12" -k "$KC" -P "$P12_PASSWORD" -A -T /usr/bin/codesign -T /usr/bin/security
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k kcpass "$KC" >/dev/null
           security find-identity -v -p codesigning "$KC"
@@ -92,7 +94,8 @@ jobs:
 
           ID=$(security find-identity -v -p codesigning "$KC" | sed -n 's/.*"\(.*\)"/\1/p' | head -1)
           echo "signing as: $ID"
-          codesign --force --keychain "$KC" --sign "$ID" --entitlements ent.plist --timestamp=none "$APP"
+          codesign --force --keychain "$KC" --sign "$ID" --entitlements ent.plist --timestamp=none "$APP" 2>&1 || {
+            echo "codesign failed, retrying without explicit --keychain"; codesign --force --sign "$ID" --entitlements ent.plist --timestamp=none "$APP"; }
           codesign -dv --verbose=4 "$APP" 2>&1 | head -20
           codesign --verify --deep --strict --verbose=2 "$APP"
 
