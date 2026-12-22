@@ -85,19 +85,9 @@ jobs:
           path: dist/*.ipa
           if-no-files-found: error
 
-
-  applesign:
-    name: ProCraft Lite (Apple codesign)
-    needs: ipa
-    runs-on: macos-15
-    timeout-minutes: 20
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: procraft-lite-ios12-unsigned
-          path: in
-
-      - name: Sign with macOS codesign and the real certificate
+      # Signed on the same runner right after the build: a second macOS job can sit queued until
+      # GitHub cancels it, so keep build and Apple codesign in one job.
+      - name: Sign with Apple codesign and the real certificate
         env:
           P12_B64: ${{ secrets.P12_B64 }}
           P12_PASSWORD: ${{ secrets.P12_PASSWORD }}
@@ -116,8 +106,9 @@ jobs:
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k kcpass "$KC" >/dev/null
           security find-identity -v -p codesigning "$KC"
 
-          rm -rf work && mkdir work && cd work
-          unzip -q ../in/ProCraftLite-unsigned.ipa
+          WORK="$RUNNER_TEMP/applesign"
+          rm -rf "$WORK" && mkdir -p "$WORK" && cd "$WORK"
+          unzip -q "$GITHUB_WORKSPACE/dist/ProCraftLite-unsigned.ipa"
           APP=Payload/ProCraftLite.app
           rm -rf "$APP/_CodeSignature"
           cp "$RUNNER_TEMP/prof.mobileprovision" "$APP/embedded.mobileprovision"
@@ -143,12 +134,11 @@ jobs:
           codesign -dv --verbose=4 "$APP" 2>&1 | head -20
           codesign --verify --deep --strict --verbose=2 "$APP"
 
-          zip -qry ../ProCraftLite-applesigned.ipa Payload
-          cd ..
-          ls -l ProCraftLite-applesigned.ipa
+          zip -qry "$GITHUB_WORKSPACE/dist/ProCraftLite-applesigned.ipa" Payload
+          ls -l "$GITHUB_WORKSPACE/dist/ProCraftLite-applesigned.ipa"
 
       - uses: actions/upload-artifact@v4
         with:
           name: procraft-lite-ios12-applesigned
-          path: ProCraftLite-applesigned.ipa
+          path: dist/ProCraftLite-applesigned.ipa
           if-no-files-found: error
