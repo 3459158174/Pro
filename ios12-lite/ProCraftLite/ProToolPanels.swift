@@ -417,8 +417,8 @@ extension PcImage {
                           height: max(1, (size.height * ratio).rounded()))
         }
         let w = max(1, Int(size.width.rounded())), h = max(1, Int(size.height.rounded()))
-        UIGraphicsBeginImageContextWithOptions(CGSize(width: w, height: h), false, 1)
-        image.draw(in: CGRect(x: 0, y: 0, width: w, height: h))
+        UIGraphicsBeginImageContextWithOptions(CGSize(width: CGFloat(w), height: CGFloat(h)), false, 1)
+        image.draw(in: CGRect(x: 0, y: 0, width: CGFloat(w), height: CGFloat(h)))
         let drawn = UIGraphicsGetImageFromCurrentImageContext()
         UIGraphicsEndImageContext()
         guard let cg = drawn?.cgImage else { return nil }
@@ -428,7 +428,7 @@ extension PcImage {
                                       bytesPerRow: w * 4, space: space,
                                       bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
         context.interpolationQuality = .high
-        context.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+        context.draw(cg, in: CGRect(x: 0, y: 0, width: CGFloat(w), height: CGFloat(h)))
         // premultiplied RGBA -> straight RGBA
         var i = 0
         while i < buffer.count {

@@ -1102,7 +1102,7 @@ final class CanvasTools: NSObject, UIImagePickerControllerDelegate, UINavigation
             "smudge_pull": "Smudge Pull", "orient_to_screen": "Orient to Screen",
         ]
         for (i, key) in studioKeys.enumerated() {
-            let range: ClosedRange<Float> = values[i] < 0 ? -1...1 : 0...1
+            let range: ClosedRange<Float> = (values[i] < 0) ? (-1...1) : (0...1)
             p.addSlider(names[key] ?? key, value: values[i], range: range) { v in
                 values[i] = v
                 session.setStudioSetting(key: key, value: v)
