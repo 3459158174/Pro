@@ -349,17 +349,19 @@ final class CanvasTools: NSObject, UIImagePickerControllerDelegate, UINavigation
     private func saveToPhotos() {
         guard let session = session else { return }
         let path = NSTemporaryDirectory() + "ProCraft-export-\(Int(Date().timeIntervalSince1970)).png"
+        let savedSelector = #selector(photoSaved(_:didFinishSavingWithError:contextInfo:))
         setBusy(true)
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             do {
                 try session.exportPng(path: path)
                 DispatchQueue.main.async {
-                    self?.setBusy(false)
+                    guard let self = self else { return }
+                    self.setBusy(false)
                     guard let image = UIImage(contentsOfFile: path) else {
-                        self?.alert("Save failed", "The exported picture couldn't be read.")
+                        self.alert("Save failed", "The exported picture couldn't be read.")
                         return
                     }
-                    UIImageWriteToSavedPhotosAlbum(image, self, #selector(photoSaved(_:didFinishSavingWithError:contextInfo:)), nil)
+                    UIImageWriteToSavedPhotosAlbum(image, self, savedSelector, nil)
                 }
             } catch {
                 DispatchQueue.main.async {

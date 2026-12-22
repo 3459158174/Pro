@@ -275,7 +275,7 @@ final class PanelSlider: UIControl {
         let w = bounds.width
         titleLabel.frame = CGRect(x: 0, y: 2, width: w - 64, height: 18)
         valueLabel.frame = CGRect(x: w - 64, y: 2, width: 64, height: 18)
-        let trackY = 34
+        let trackY: CGFloat = 34
         track.frame = CGRect(x: 0, y: trackY, width: w, height: 4)
         let ratio = fraction()
         fill.frame = CGRect(x: 0, y: trackY, width: w * ratio, height: 4)
