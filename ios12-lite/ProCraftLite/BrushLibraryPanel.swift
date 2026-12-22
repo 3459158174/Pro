@@ -23,7 +23,12 @@ final class BrushLibraryPanel: UIView, UITableViewDataSource, UITableViewDelegat
         static let pill = UIColor(white: 0, alpha: 0.5)
     }
 
+    var onStudio: (() -> Void)?
+    var onManage: (() -> Void)?
+
     private let titleLabel = UILabel(frame: .zero)
+    private let studioButton = UIButton(type: .custom)
+    private let manageButton = UIButton(type: .custom)
     private let setsTable = UITableView(frame: .zero, style: .plain)
     private let brushesTable = UITableView(frame: .zero, style: .plain)
 
@@ -48,6 +53,20 @@ final class BrushLibraryPanel: UIView, UITableViewDataSource, UITableViewDelegat
         titleLabel.font = .systemFont(ofSize: 24, weight: .bold)
         addSubview(titleLabel)
 
+        studioButton.setTitle("Studio", for: .normal)
+        studioButton.setTitleColor(.white, for: .normal)
+        studioButton.titleLabel?.font = .systemFont(ofSize: 14, weight: .semibold)
+        studioButton.backgroundColor = UIColor(red: 0, green: 0x76 / 255, blue: 0xFD / 255, alpha: 1)
+        studioButton.layer.cornerRadius = 12
+        studioButton.addTarget(self, action: #selector(studioTapped), for: .touchUpInside)
+        addSubview(studioButton)
+
+        manageButton.setTitle("⋯", for: .normal)
+        manageButton.setTitleColor(UIColor(red: 0xC7 / 255, green: 0xC7 / 255, blue: 0xC7 / 255, alpha: 1), for: .normal)
+        manageButton.titleLabel?.font = .systemFont(ofSize: 22, weight: .bold)
+        manageButton.addTarget(self, action: #selector(manageTapped), for: .touchUpInside)
+        addSubview(manageButton)
+
         for table in [setsTable, brushesTable] {
             table.dataSource = self
             table.delegate = self
@@ -69,13 +88,25 @@ final class BrushLibraryPanel: UIView, UITableViewDataSource, UITableViewDelegat
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        titleLabel.frame = CGRect(x: 24, y: 19, width: bounds.width - 48, height: 30)
+        titleLabel.frame = CGRect(x: 24, y: 19, width: bounds.width - 150, height: 30)
+        studioButton.frame = CGRect(x: bounds.width - 112, y: 17, width: 66, height: 30)
+        manageButton.frame = CGRect(x: bounds.width - 42, y: 14, width: 36, height: 36)
         setsTable.frame = CGRect(x: 0, y: Metric.header, width: Metric.setsWidth, height: bounds.height - Metric.header)
         brushesTable.frame = CGRect(x: Metric.setsWidth, y: Metric.header,
                                     width: bounds.width - Metric.setsWidth, height: bounds.height - Metric.header)
     }
 
     // MARK: - Data
+
+    @objc private func studioTapped() { onStudio?() }
+    @objc private func manageTapped() { onManage?() }
+
+    /// Re-reads the library and drops cached previews (after editing a brush).
+    func reloadAll(session: CanvasSession) {
+        previews.removeAll()
+        previewsAsked.removeAll()
+        show(session: session)
+    }
 
     func show(session: CanvasSession) {
         self.session = session

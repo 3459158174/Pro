@@ -33,6 +33,7 @@ final class CanvasViewController: UIViewController {
 
     private let canvas = CanvasView(frame: .zero)
     private var session: CanvasSession?
+    let tools = CanvasTools()
 
     /// An artwork opened from the gallery, and the folder it is kept in: set by the gallery before
     /// this screen shows. Left out, a new canvas is made.
@@ -93,6 +94,7 @@ final class CanvasViewController: UIViewController {
         // the brush library the app ships with (and the choices kept from before)
         _ = artwork.openBrushes(dir: CanvasViewController.brushesDir)
         session = artwork
+        tools.bind(session: artwork)
         canvas.session = artwork
         artwork.setDisplayScale(pixelsPerPoint: Float(UIScreen.main.scale))
         canvas.attach(session: artwork)
@@ -127,10 +129,10 @@ final class CanvasViewController: UIViewController {
 
         // the left half: actions, adjustments, selection, transform
         let actions: [(PcIconData.Icon, Selector)] = [
-            (PcIconData.actions, #selector(notYet)),
-            (PcIconData.adjustments, #selector(notYet)),
-            (PcIconData.selection, #selector(notYet)),
-            (PcIconData.transform, #selector(notYet)),
+            (PcIconData.actions, #selector(actionsTapped)),
+            (PcIconData.adjustments, #selector(adjustTapped)),
+            (PcIconData.selection, #selector(selectionTapped)),
+            (PcIconData.transform, #selector(transformTapped)),
         ]
         actionButtons = actions.map { entry in
             let button = BarButton(icon: entry.0, style: .action, glyph: 36, selected: false)
@@ -185,6 +187,39 @@ final class CanvasViewController: UIViewController {
         colourPanel.isHidden = true
         view.addSubview(brushPanel)
         view.addSubview(colourPanel)
+
+        brushPanel.onStudio = { [weak self] in
+            self?.tools.openStudio()
+        }
+        brushPanel.onManage = { [weak self] in
+            guard let self = self else { return }
+            self.tools.openBrushManager(source: self.brushPanel)
+        }
+        layersPanel.onMenu = { [weak self] in
+            guard let self = self else { return }
+            self.tools.openLayerMenu(source: self.layersPanel)
+        }
+        layersPanel.onBlend = { [weak self] in
+            guard let self = self else { return }
+            self.tools.openBlendMenu(source: self.layersPanel)
+        }
+        tools.host = self
+        tools.canvasView = canvas
+        tools.onLayersChanged = { [weak self] in
+            guard let self = self else { return }
+            self.layersPanel.reload()
+            self.view.setNeedsLayout()
+        }
+        tools.onBrushesChanged = { [weak self] in
+            guard let self = self, let session = self.session else { return }
+            self.brushPanel.reloadAll(session: session)
+            self.layersPanel.reload()
+        }
+        tools.onArtworkRenamed = { [weak self] name in
+            guard let self = self, let dir = self.artworkDirectory else { return }
+            GalleryViewController.store.rename(dir: dir, name: name)
+        }
+        tools.install(in: view)
 
         colourPanel.onChange = { [weak self] r, g, b in
             guard let self = self else { return }
@@ -265,6 +300,7 @@ final class CanvasViewController: UIViewController {
             colourPanel.frame = CGRect(x: max(8, w - width - 8), y: Metric.barHeight + Metric.panelGap,
                                        width: width, height: height)
         }
+        tools.layoutPanel(in: view.bounds, top: Metric.barHeight)
     }
 
     // MARK: - Actions
@@ -283,12 +319,42 @@ final class CanvasViewController: UIViewController {
     }
 
     private func pickTool(_ kind: ToolKind) {
+        tools.finishCurrent(commit: true)
         tool = kind
         session?.setTool(tool: kind)
         refreshToolButtons()
     }
 
+    @objc private func actionsTapped() {
+        hidePanels()
+        tools.toggleActions()
+        view.setNeedsLayout()
+        view.layoutIfNeeded()
+    }
+
+    @objc private func adjustTapped() {
+        hidePanels()
+        tools.toggleAdjustMenu()
+        view.setNeedsLayout()
+        view.layoutIfNeeded()
+    }
+
+    @objc private func selectionTapped() {
+        hidePanels()
+        tools.toggleSelection()
+        view.setNeedsLayout()
+        view.layoutIfNeeded()
+    }
+
+    @objc private func transformTapped() {
+        hidePanels()
+        tools.toggleTransform()
+        view.setNeedsLayout()
+        view.layoutIfNeeded()
+    }
+
     @objc private func brushTapped() {
+        tools.finishCurrent(commit: true)
         pickTool(.paint)
         if brushPanel.isHidden, let session = session {
             hidePanels()
@@ -302,16 +368,17 @@ final class CanvasViewController: UIViewController {
     }
 
     @objc private func smudgeTapped() {
-        pickTool(.smudge)
         hidePanels()
+        pickTool(.smudge)
     }
 
     @objc private func eraseTapped() {
-        pickTool(.erase)
         hidePanels()
+        pickTool(.erase)
     }
 
     @objc private func layersTapped() {
+        tools.finishCurrent(commit: true)
         if layersPanel.isHidden {
             hidePanels()
             layersPanel.isHidden = false
@@ -325,6 +392,7 @@ final class CanvasViewController: UIViewController {
     }
 
     @objc private func colourTapped() {
+        tools.finishCurrent(commit: true)
         if colourPanel.isHidden {
             hidePanels()
             if let colour = session?.color() {
@@ -355,6 +423,7 @@ final class CanvasViewController: UIViewController {
     /// Back to the gallery: the artwork is saved first, as the iPad app saves it when left, and the
     /// gallery reads its thumbnail again as it comes back.
     @objc private func galleryTapped() {
+        tools.finishCurrent(commit: true)
         guard let session = session, let dir = artworkDirectory else {
             dismiss(animated: false, completion: nil)
             return

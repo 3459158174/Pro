@@ -8,7 +8,8 @@ import UIKit
 /// the edge, and a grid of cells as wide as the screen over its columns — a thumbnail 39 down, its
 /// name 12 below it in 12 bold, its size under that in 10.
 final class GalleryViewController: UIViewController,
-    UICollectionViewDataSource, UICollectionViewDelegate, UICollectionViewDelegateFlowLayout {
+    UICollectionViewDataSource, UICollectionViewDelegate, UICollectionViewDelegateFlowLayout,
+    UIImagePickerControllerDelegate, UINavigationControllerDelegate {
 
     // MARK: - Pc, as measured
 
@@ -58,6 +59,10 @@ final class GalleryViewController: UIViewController,
     private var selecting = false
     private var selected: Set<String> = []
     private var headerActions: [GalleryAction] = []
+    private var headerMore: [GalleryAction] = []
+    /// The stack open, if a stack is shown: its folder path and name.
+    private var folder: String?
+    private var openStackName: String?
     private var pitch: CGFloat = 0
     private var columns = 3
     /// The width and mode the title row was last built for: it is rebuilt only when one changes.
@@ -136,6 +141,7 @@ final class GalleryViewController: UIViewController,
         headerBuilt = (w, selecting)
         headerView.subviews.forEach { $0.removeFromSuperview() }
         headerActions = []
+        headerMore = []
 
         let titleFont = UIFont.systemFont(ofSize: 36, weight: .bold)
         let titleWidth = ("ProCraft" as NSString).size(withAttributes: [.font: titleFont]).width
@@ -150,10 +156,26 @@ final class GalleryViewController: UIViewController,
                                           y: Metric.titleTop,
                                           width: CGFloat(fit.titleRoom),
                                           height: titleFont.lineHeight))
-        title.text = "ProCraft"
+        headerMore = fit.more
+        title.text = folder == nil ? "ProCraft" : (openStackName ?? "Stack")
         title.font = UIFont.systemFont(ofSize: 36 * CGFloat(fit.titleScale), weight: .bold)
         title.textColor = Ink.title
         title.lineBreakMode = .byTruncatingTail
+        if folder != nil {
+            let back = UIButton(type: .custom)
+            back.frame = CGRect(x: 20, y: Metric.capsuleTop, width: 86, height: Metric.capsuleHeight)
+            back.setTitle("‹ Gallery", for: .normal)
+            back.setTitleColor(Ink.title, for: .normal)
+            back.titleLabel?.font = .systemFont(ofSize: 15, weight: .semibold)
+            back.backgroundColor = Ink.capsule
+            back.layer.cornerRadius = Metric.capsuleHeight / 2
+            back.layer.borderWidth = 1
+            back.layer.borderColor = Ink.capsuleEdge.cgColor
+            back.addTarget(self, action: #selector(backTapped), for: .touchUpInside)
+            headerView.addSubview(back)
+            title.frame.origin.x = 116
+            title.frame.size.width = max(40, title.frame.size.width - 84)
+        }
         headerView.addSubview(title)
 
         // the capsule: its edge one point outside the buttons, as measured
@@ -203,9 +225,10 @@ final class GalleryViewController: UIViewController,
     // MARK: - The grid
 
     private func reload() {
-        entries = GalleryViewController.store.list(folder: nil)
+        entries = GalleryViewController.store.list(folder: folder)
         collectionView.reloadData()
         emptyLabel.isHidden = !entries.isEmpty
+        emptyLabel.text = folder == nil ? "Tap + to start a new canvas" : "This stack is empty"
     }
 
     func collectionView(_ collectionView: UICollectionView, numberOfItemsInSection section: Int) -> Int {
@@ -235,6 +258,12 @@ final class GalleryViewController: UIViewController,
             cell.configure(artwork: top, pitch: collectionView.bounds.width / CGFloat(columns),
                            chosen: chosen, subtitle: "\(artworks.count) artworks")
         }
+        let shownDir: String
+        switch entries[indexPath.item] {
+        case let .artwork(artwork): shownDir = artwork.dir
+        case let .stack(dir, _, _): shownDir = dir
+        }
+        cell.onLongPress = { [weak self] in self?.renameEntry(dir: shownDir) }
         return cell
     }
 
@@ -247,11 +276,15 @@ final class GalleryViewController: UIViewController,
             } else {
                 open(artwork.dir)
             }
-        case let .stack(dir, _, _):
+        case let .stack(dir, name, _):
             if selecting {
                 toggle(dir)
             } else {
-                notYet()
+                folder = dir
+                openStackName = name
+                reload()
+                layoutHeader(force: true)
+                view.setNeedsLayout()
             }
         }
     }
@@ -276,16 +309,236 @@ final class GalleryViewController: UIViewController,
 
     @objc private func headerButtonTapped(_ sender: UIButton) {
         guard sender.tag < headerActions.count else { return }
-        switch headerActions[sender.tag] {
+        act(headerActions[sender.tag], source: sender)
+    }
+
+    @objc private func backTapped() {
+        folder = nil
+        openStackName = nil
+        setSelecting(false)
+        reload()
+        layoutHeader(force: true)
+        view.setNeedsLayout()
+    }
+
+    private func actionName(_ action: GalleryAction) -> String {
+        switch action {
+        case .select: return "Select"
+        case .`import`: return "Import"
+        case .photo: return "Photo"
+        case .stack: return "Stack"
+        case .preview: return "Preview"
+        case .share: return "Share"
+        case .duplicate: return "Duplicate"
+        case .delete: return "Delete"
+        case .more: return "More"
+        }
+    }
+
+    private func act(_ action: GalleryAction, source: UIView) {
+        switch action {
         case .select:
             setSelecting(!selecting)
-        case .delete:
-            confirmDelete()
+        case .`import`, .photo:
+            pickPhoto()
+        case .stack:
+            stackSelected()
+        case .preview:
+            previewSelected(source: source)
+        case .share:
+            shareSelected(source: source)
         case .duplicate:
             duplicateSelected()
-        default:
-            notYet()
+        case .delete:
+            confirmDelete()
+        case .more:
+            moreTapped(source: source)
         }
+    }
+
+    private func moreTapped(source: UIView) {
+        let sheet = UIAlertController(title: "More", message: nil, preferredStyle: .actionSheet)
+        sheet.popoverPresentationController?.sourceView = source
+        sheet.popoverPresentationController?.sourceRect = source.bounds
+        let actions = headerMore.isEmpty ? [GalleryAction.select, .`import`, .photo] : headerMore
+        for action in actions where action != .more {
+            sheet.addAction(UIAlertAction(title: actionName(action), style: .default) { [weak self, weak source] _ in
+                guard let self = self else { return }
+                self.act(action, source: source ?? self.view)
+            })
+        }
+        sheet.addAction(UIAlertAction(title: "Cancel", style: .cancel, handler: nil))
+        present(sheet, animated: true, completion: nil)
+    }
+
+    // MARK: - Stacks, photos, sharing, preview, renaming
+
+    private func stackSelected() {
+        var dirs = Array(selected)
+        if dirs.isEmpty, let first = selectedDirsFromEntries() { dirs = first }
+        guard dirs.count >= 2 else {
+            alertMessage("Stack", "Turn on Select and pick two or more artworks (or a stack) to stack together.")
+            return
+        }
+        _ = GalleryViewController.store.stackPicked(dirs: dirs)
+        setSelecting(false)
+        reload()
+    }
+
+    private func selectedDirsFromEntries() -> [String]? {
+        let dirs = entries.map { entry -> String in
+            switch entry {
+            case let .artwork(artwork): return artwork.dir
+            case let .stack(dir, _, _): return dir
+            }
+        }
+        return dirs.isEmpty ? nil : dirs
+    }
+
+    private func pickedArtworkDirs() -> [String] {
+        var dirs: [String] = []
+        for entry in entries {
+            switch entry {
+            case let .artwork(artwork):
+                if selected.contains(artwork.dir) { dirs.append(artwork.dir) }
+            case let .stack(dir, _, artworks):
+                if selected.contains(dir) {
+                    dirs.append(contentsOf: artworks.map { $0.dir })
+                }
+            }
+        }
+        if dirs.isEmpty, let first = entries.first {
+            switch first {
+            case let .artwork(artwork): dirs = [artwork.dir]
+            case let .stack(_, _, artworks): dirs = artworks.map { $0.dir }
+            }
+        }
+        return dirs
+    }
+
+    private func previewSelected(source: UIView) {
+        var imagePath: String?
+        let dirs = pickedArtworkDirs()
+        if let first = dirs.first { imagePath = (first as NSString).appendingPathComponent("thumbnail.png") }
+        guard let path = imagePath, let image = UIImage(contentsOfFile: path) else {
+            alertMessage("Preview", "There is no artwork to preview.")
+            return
+        }
+        let controller = GalleryPreviewController(image: image)
+        controller.modalPresentationStyle = .fullScreen
+        present(controller, animated: true, completion: nil)
+    }
+
+    private func shareSelected(source: UIView) {
+        let dirs = pickedArtworkDirs()
+        guard !dirs.isEmpty else {
+            alertMessage("Share", "There is no artwork to share.")
+            return
+        }
+        let stamp = Int(Date().timeIntervalSince1970)
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            var urls: [URL] = []
+            var failure: String?
+            for (i, dir) in dirs.enumerated() {
+                do {
+                    let session = try CanvasSession.open(dir: dir)
+                    let path = NSTemporaryDirectory() + "ProCraft-Share-\(stamp)-\(i).png"
+                    try session.exportPng(path: path)
+                    urls.append(URL(fileURLWithPath: path))
+                } catch {
+                    failure = "\(error)"
+                }
+            }
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                if !urls.isEmpty {
+                    PcShare.present(urls, from: self, source: source)
+                } else {
+                    self.alertMessage("Share failed", failure ?? "The artwork couldn't be exported.")
+                }
+            }
+        }
+    }
+
+    private func pickPhoto() {
+        guard UIImagePickerController.isSourceTypeAvailable(.photoLibrary) else {
+            alertMessage("Photos unavailable", "This device has no photo library.")
+            return
+        }
+        let picker = UIImagePickerController()
+        picker.sourceType = .photoLibrary
+        picker.allowsEditing = false
+        picker.delegate = self
+        present(picker, animated: true, completion: nil)
+    }
+
+    func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
+        picker.dismiss(animated: true, completion: nil)
+    }
+
+    func imagePickerController(_ picker: UIImagePickerController,
+                               didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
+        let image = info[.originalImage] as? UIImage
+        picker.dismiss(animated: true) { [weak self] in
+            guard let self = self, let image = image, let thumb = PcImage.straight(from: image, maxSide: 4096) else {
+                self?.alertMessage("Import failed", "That picture couldn't be read.")
+                return
+            }
+            let targetFolder = self.folder
+            let dir = GalleryViewController.store.newFolder(folder: targetFolder)
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                do {
+                    let session = CanvasSession(width: max(thumb.width, 1), height: max(thumb.height, 1))
+                    _ = session.insertImage(image: thumb, private: false)
+                    _ = session.setName(name: "Imported Picture")
+                    try session.save(dir: dir)
+                    DispatchQueue.main.async {
+                        self?.reload()
+                    }
+                } catch {
+                    DispatchQueue.main.async {
+                        self?.alertMessage("Import failed", "\(error)")
+                        self?.reload()
+                    }
+                }
+            }
+        }
+    }
+
+    private func renameEntry(dir: String) {
+        let controller = UIAlertController(title: "Rename", message: nil, preferredStyle: .alert)
+        var isStack = false
+        var current = ""
+        for entry in entries {
+            switch entry {
+            case let .artwork(artwork):
+                if artwork.dir == dir { current = artwork.name; isStack = false }
+            case let .stack(stackDir, name, _):
+                if stackDir == dir { current = name; isStack = true }
+            }
+        }
+        controller.addTextField { field in
+            field.text = current
+            field.clearButtonMode = .whileEditing
+        }
+        controller.addAction(UIAlertAction(title: "Cancel", style: .cancel, handler: nil))
+        controller.addAction(UIAlertAction(title: "Rename", style: .default) { [weak self, weak controller] _ in
+            let name = controller?.textFields?.first?.text ?? current
+            guard !name.isEmpty else { return }
+            if isStack {
+                GalleryViewController.store.renameStack(dir: dir, name: name)
+            } else {
+                GalleryViewController.store.rename(dir: dir, name: name)
+            }
+            self?.reload()
+        })
+        present(controller, animated: true, completion: nil)
+    }
+
+    private func alertMessage(_ title: String, _ message: String) {
+        let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "OK", style: .default, handler: nil))
+        present(alert, animated: true, completion: nil)
     }
 
     private func confirmDelete() {
@@ -315,7 +568,7 @@ final class GalleryViewController: UIViewController,
     }
 
     @objc private func newTapped() {
-        let dir = GalleryViewController.store.newFolder(folder: nil)
+        let dir = GalleryViewController.store.newFolder(folder: folder)
         let canvas = CanvasViewController()
         canvas.openedSession = CanvasSession(width: 2048, height: 1536)
         canvas.artworkDirectory = dir
@@ -360,6 +613,7 @@ final class GalleryArtworkCell: UICollectionViewCell {
     private let check = UIView(frame: .zero)
     private let tick = PcIconView(icon: PcIconData.menuTick, tint: .white)
     private var stamp = ""
+    var onLongPress: (() -> Void)?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -397,9 +651,17 @@ final class GalleryArtworkCell: UICollectionViewCell {
         tick.frame = CGRect(x: 2, y: 2, width: 10, height: 10)
         check.addSubview(tick)
         thumbBox.addSubview(check)
+
+        let press = UILongPressGestureRecognizer(target: self, action: #selector(longPressed(_:)))
+        press.minimumPressDuration = 0.5
+        contentView.addGestureRecognizer(press)
     }
 
     required init?(coder: NSCoder) { return nil }
+
+    @objc private func longPressed(_ gesture: UILongPressGestureRecognizer) {
+        if gesture.state == .began { onLongPress?() }
+    }
 
     func configure(artwork: GalleryArtwork, pitch: CGFloat, chosen: Bool?, subtitle: String? = nil) {
         let box = CGSize(width: pitch - 40, height: pitch - 82)
@@ -462,5 +724,45 @@ final class GalleryArtworkCell: UICollectionViewCell {
                 self.picture.image = image
             }
         }
+    }
+}
+
+
+/// A full-screen look at an artwork's thumbnail, with a close button.
+final class GalleryPreviewController: UIViewController {
+
+    private let picture = UIImageView(frame: .zero)
+
+    init(image: UIImage) {
+        super.init(nibName: nil, bundle: nil)
+        picture.image = image
+    }
+
+    required init?(coder: NSCoder) { return nil }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .black
+        picture.contentMode = .scaleAspectFit
+        view.addSubview(picture)
+        let close = UIButton(type: .custom)
+        close.setTitle("✕", for: .normal)
+        close.setTitleColor(.white, for: .normal)
+        close.titleLabel?.font = .systemFont(ofSize: 19, weight: .medium)
+        close.backgroundColor = UIColor(white: 0.15, alpha: 0.85)
+        close.layer.cornerRadius = 20
+        close.tag = 101
+        close.addTarget(self, action: #selector(closeTapped), for: .touchUpInside)
+        view.addSubview(close)
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        picture.frame = view.bounds.insetBy(dx: 24, dy: 70)
+        view.viewWithTag(101)?.frame = CGRect(x: 20, y: 24, width: 40, height: 40)
+    }
+
+    @objc private func closeTapped() {
+        dismiss(animated: true, completion: nil)
     }
 }
