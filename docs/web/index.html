@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="ProCraft">
+<meta name="format-detection" content="telephone=no">
+<meta name="theme-color" content="#1c1c1c">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" sizes="180x180" href="img/apple-touch-icon.png">
+<link rel="apple-touch-icon" sizes="152x152" href="img/apple-touch-icon-152.png">
+<link rel="apple-touch-icon" sizes="167x167" href="img/apple-touch-icon-167.png">
+<link rel="icon" type="image/png" sizes="192x192" href="img/icon-192.png">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div id="app">
+
+  <!-- Gallery -->
+  <div id="gallery" class="screen">
+    <div id="galBar">
+      <div id="galBarInner">
+        <div class="gal-title">图库</div>
+        <button id="galImport" class="gal-bar-btn" type="button" aria-label="导入照片">导入</button>
+        <button id="galAdd" class="gal-bar-btn" type="button" aria-label="新建">＋</button>
+      </div>
+    </div>
+    <div id="galBody">
+      <div id="galHint" class="hidden">提示：在浏览器里点“分享 → 添加到主屏幕”，就能像 App 一样全屏使用。</div>
+      <div id="galGrid"></div>
+      <div id="galEmpty" class="hidden">
+        <div class="ge-title">还没有作品</div>
+        <div class="ge-sub">点右上角 ＋ 新建一张画布，或导入一张照片开始。</div>
+        <button id="galEmptyNew" class="btn accent" type="button" style="width:190px;margin:18px auto 0;">新建画布</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Studio -->
+  <div id="studio" class="screen hidden">
+    <canvas id="view"></canvas>
+    <div id="topbar"><div id="topbarInner"></div></div>
+    <div id="sidebar"></div>
+    <div id="panelLayer"></div>
+    <div id="selbar" class="toolbar hidden"></div>
+    <div id="hud" class="hidden"></div>
+  </div>
+
+  <div id="modalRoot" class="hidden"></div>
+  <div id="toast" class="hidden"></div>
+</div>
+<input id="filePicker" type="file" accept="image/*">
+<script src="js/icons.js"></script>
+<script src="js/brushes.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/ui.js"></script>
+</body>
+</html>
