@@ -1,4 +1,4 @@
-var CACHE = 'procraft-web-v2';
+var CACHE = 'procraft-web-v3';
 var FILES = [
   './', 'index.html', 'css/app.css', 'manifest.webmanifest',
   'js/icons.js', 'js/brushes.js', 'js/engine.js', 'js/ui.js',

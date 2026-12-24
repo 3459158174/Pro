@@ -145,7 +145,7 @@
     this.layers = []; this.active = 0;
     this.bgColor = '#ffffff';
     this.nextId = 1; this.layerCounter = 0;
-    this.history = []; this.redoStack = []; this.maxHistory = 14;
+    this.history = []; this.redoStack = []; this.maxHistory = 10;
     this.cssW = 1; this.cssH = 1; this.dpr = 1;
     this.viewScale = 1; this.viewX = 0; this.viewY = 0;
     this.insets = { left: 0, top: 0, right: 0, bottom: 0 };

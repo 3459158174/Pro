@@ -1612,12 +1612,8 @@
   function bindGalleryControls() {
     $('galAdd').addEventListener('click', function () { newArtwork(); }, false);
     $('galEmptyNew').addEventListener('click', function () { newArtwork(); }, false);
-    $('galImport').addEventListener('click', function () { pickImage(function (img) { /* handled below */ }); }, false);
-    // override gallery import: photo opens as new artwork
-    var inp = $('filePicker');
-    $('galImport').addEventListener('click', function () { }, false);
-    // Use a dedicated handler: bind pickImage through temporary callback
-    $('galImport').onclick = function () {
+    // Gallery import: the picked photo opens as a new artwork
+    $('galImport').addEventListener('click', function () {
       var fileInp = $('filePicker');
       fileInp.value = '';
       fileInp.onchange = function () {
@@ -1625,7 +1621,7 @@
         if (f) importToNewArtwork(f);
       };
       try { fileInp.click(); } catch (e) { }
-    };
+    }, false);
   }
 
   function init() {
